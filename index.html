@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1" />
+  <meta name="theme-color" content="#0B0813" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Mis Horas" />
+  <meta name="description" content="Control de horas laborales y banco de horas extras — 100% offline" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" href="icons/icon-192.png" />
+  <link rel="icon" type="image/png" href="icons/icon-192.png" />
+  <title>Control de Horas</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            void: '#0B0813',
+            night: '#120E21',
+            card: '#1E1835',
+            violet: { DEFAULT: '#8B5CF6', soft: '#A855F7', light: '#C084FC' },
+            neon: '#34D399'
+          },
+          fontFamily: {
+            sans: ['system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif']
+          },
+          boxShadow: {
+            glow: '0 0 40px rgba(139, 92, 246, 0.35)',
+            'glow-neon': '0 0 32px rgba(52, 211, 153, 0.45)'
+          }
+        }
+      }
+    };
+  </script>
+  <!-- Versión fija (no @latest) para que el SW la cachee de forma estable -->
+  <script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js"></script>
+  <style>
+    :root { color-scheme: dark; }
+    html, body {
+      background: #0B0813;
+      overscroll-behavior: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    body {
+      min-height: 100dvh;
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+    .glass {
+      background: rgba(30, 24, 53, 0.85);
+      border: 1px solid rgba(139, 92, 246, 0.25);
+      backdrop-filter: blur(12px);
+    }
+    .safe-bottom { padding-bottom: max(0.75rem, env(safe-area-inset-bottom)); }
+    .safe-top { padding-top: max(0.75rem, env(safe-area-inset-top)); }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+    .nav-item.active { color: #C084FC; }
+    .nav-item.active .nav-dot { opacity: 1; transform: scale(1); }
+    .nav-dot {
+      opacity: 0;
+      transform: scale(0.5);
+      transition: all 0.2s ease;
+    }
+    @keyframes pulse-ring {
+      0% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.55); }
+      70% { box-shadow: 0 0 0 18px rgba(52, 211, 153, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0); }
+    }
+    @keyframes pulse-violet {
+      0% { box-shadow: 0 0 0 0 rgba(139, 92, 246, 0.5); }
+      70% { box-shadow: 0 0 0 16px rgba(139, 92, 246, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(139, 92, 246, 0); }
+    }
+    .btn-working {
+      animation: pulse-ring 2s infinite;
+      background: linear-gradient(145deg, #10B981, #059669);
+    }
+    .btn-idle {
+      animation: pulse-violet 2.4s infinite;
+      background: linear-gradient(145deg, #8B5CF6, #7C3AED);
+    }
+    .progress-ring {
+      transform: rotate(-90deg);
+    }
+    .progress-ring circle {
+      transition: stroke-dashoffset 0.5s ease;
+    }
+    .modal-backdrop {
+      background: rgba(5, 3, 12, 0.72);
+      backdrop-filter: blur(6px);
+    }
+    .scrollbar-thin::-webkit-scrollbar { width: 4px; }
+    .scrollbar-thin::-webkit-scrollbar-thumb {
+      background: rgba(139, 92, 246, 0.4);
+      border-radius: 4px;
+    }
+    input[type="number"], input[type="datetime-local"], input[type="text"], input[type="date"],
+    select, textarea {
+      color-scheme: dark;
+    }
+    .chip {
+      background: rgba(139, 92, 246, 0.15);
+      border: 1px solid rgba(139, 92, 246, 0.35);
+    }
+    .chip.active {
+      background: rgba(139, 92, 246, 0.45);
+      border-color: #C084FC;
+    }
+  </style>
+</head>
+<body class="text-white font-sans antialiased select-none">
+  <div id="app" class="max-w-lg mx-auto min-h-[100dvh] flex flex-col relative">
+
+    <!-- HEADER -->
+    <header class="safe-top px-5 pt-4 pb-2 flex items-center justify-between">
+      <div>
+        <p class="text-xs tracking-widest text-violet-light/70 uppercase">Control de horas</p>
+        <h1 id="header-title" class="text-xl font-semibold text-white">Inicio</h1>
+      </div>
+      <div class="flex items-center gap-2">
+        <span id="online-badge" class="text-[10px] px-2 py-1 rounded-full chip text-violet-light">Offline-ready</span>
+      </div>
+    </header>
+
+    <!-- MAIN -->
+    <main class="flex-1 overflow-y-auto scrollbar-thin px-4 pb-28">
+
+      <!-- ===== TAB: INICIO ===== -->
+      <section id="tab-home" class="tab-panel active space-y-4 pt-2">
+
+        <!-- Week card -->
+        <div class="glass rounded-3xl p-5">
+          <div class="flex items-start justify-between gap-3">
+            <div class="flex-1 min-w-0">
+              <p class="text-xs text-white/50 mb-1">Semana actual</p>
+              <p id="week-range" class="text-sm text-violet-light truncate">—</p>
+              <div class="mt-4 flex items-end gap-2">
+                <span id="week-worked" class="text-4xl font-bold tracking-tight tabular-nums">0.0</span>
+                <span class="text-white/40 text-lg mb-1">/ <span id="week-goal">27.5</span> h</span>
+              </div>
+              <p class="mt-2 text-sm text-white/60">
+                Restantes:
+                <span id="week-remaining" class="text-violet-light font-semibold tabular-nums">27.5 h</span>
+              </p>
+              <p id="week-overtime-hint" class="mt-1 text-xs text-neon hidden">
+                +<span id="week-overtime">0</span> h extra esta semana
+              </p>
+            </div>
+            <!-- Circular progress -->
+            <div class="relative w-24 h-24 shrink-0">
+              <svg class="progress-ring w-24 h-24" viewBox="0 0 100 100">
+                <circle cx="50" cy="50" r="42" fill="none" stroke="rgba(139,92,246,0.15)" stroke-width="8"/>
+                <circle id="progress-circle" cx="50" cy="50" r="42" fill="none"
+                  stroke="#A855F7" stroke-width="8" stroke-linecap="round"
+                  stroke-dasharray="263.89" stroke-dashoffset="263.89"/>
+              </svg>
+              <div class="absolute inset-0 flex items-center justify-center">
+                <span id="progress-pct" class="text-sm font-semibold tabular-nums text-violet-light">0%</span>
+              </div>
+            </div>
+          </div>
+          <div class="mt-4 h-2 rounded-full bg-white/5 overflow-hidden">
+            <div id="progress-bar" class="h-full rounded-full bg-gradient-to-r from-violet to-violet-light transition-all duration-500" style="width:0%"></div>
+          </div>
+        </div>
+
+        <!-- Clock button -->
+        <div class="glass rounded-3xl p-6 flex flex-col items-center text-center">
+          <p id="clock-status-label" class="text-xs uppercase tracking-widest text-white/50 mb-3">Fuera del trabajo</p>
+          <p id="session-timer" class="text-3xl font-bold tabular-nums text-neon mb-4 hidden">00:00:00</p>
+          <p id="session-since" class="text-xs text-white/40 mb-4 hidden"></p>
+          <button id="btn-clock" type="button"
+            class="btn-idle w-48 h-48 rounded-full text-white font-bold text-lg leading-tight shadow-glow active:scale-95 transition-transform flex flex-col items-center justify-center gap-2 px-4">
+            <i data-lucide="log-in" class="w-8 h-8"></i>
+            <span id="btn-clock-label">ENTRAR A<br/>TRABAJAR</span>
+          </button>
+          <p class="mt-4 text-xs text-white/35 max-w-xs">
+            Si se cierra la app, el reloj sigue desde el momento exacto de entrada.
+          </p>
+        </div>
+
+        <!-- Today summary -->
+        <div class="glass rounded-2xl p-4">
+          <div class="flex items-center justify-between mb-3">
+            <h2 class="text-sm font-medium text-white/80">Hoy</h2>
+            <button id="btn-add-session" type="button" class="text-xs text-violet-light flex items-center gap-1">
+              <i data-lucide="plus" class="w-3.5 h-3.5"></i> Fichaje manual
+            </button>
+          </div>
+          <div class="flex items-baseline gap-2 mb-3">
+            <span id="today-hours" class="text-2xl font-bold tabular-nums">0.0</span>
+            <span class="text-white/40 text-sm">horas</span>
+          </div>
+          <ul id="today-sessions" class="space-y-2 text-sm"></ul>
+          <p id="today-empty" class="text-xs text-white/40 py-2">Sin fichajes hoy.</p>
+        </div>
+
+        <!-- Quick bank -->
+        <div class="glass rounded-2xl p-4 flex items-center justify-between">
+          <div>
+            <p class="text-xs text-white/50">Banco de horas extras</p>
+            <p id="home-bank" class="text-2xl font-bold tabular-nums text-violet-light">0.0 h</p>
+          </div>
+          <button id="btn-go-bank" type="button" class="px-4 py-2 rounded-xl bg-violet/20 text-violet-light text-sm border border-violet/30">
+            Ver banco
+          </button>
+        </div>
+      </section>
+
+      <!-- ===== TAB: BANCO ===== -->
+      <section id="tab-bank" class="tab-panel space-y-4 pt-2">
+        <div class="glass rounded-3xl p-6 text-center">
+          <p class="text-xs uppercase tracking-widest text-white/50 mb-2">Saldo acumulado</p>
+          <p id="bank-balance" class="text-5xl font-bold tabular-nums text-violet-light">0.0</p>
+          <p class="text-sm text-white/40 mt-1">horas extras</p>
+          <button id="btn-redeem" type="button"
+            class="mt-5 w-full py-3.5 rounded-2xl bg-gradient-to-r from-violet to-violet-soft font-semibold text-sm shadow-glow active:scale-[0.98] transition-transform">
+            Tomar tiempo libre / Canjear horas
+          </button>
+        </div>
+
+        <div class="glass rounded-2xl p-4">
+          <h2 class="text-sm font-medium text-white/80 mb-3">Movimientos del banco</h2>
+          <ul id="bank-tx-list" class="space-y-2"></ul>
+          <p id="bank-tx-empty" class="text-xs text-white/40 py-3 text-center">Sin movimientos aún.</p>
+        </div>
+
+        <div class="glass rounded-2xl p-4 text-xs text-white/45 leading-relaxed">
+          <p class="font-medium text-white/60 mb-1">¿Cómo funciona?</p>
+          <p>Al cerrar cada semana, el excedente sobre tu meta semanal se acredita solo al banco. También podés ajustar el saldo inicial en Configuración.</p>
+        </div>
+      </section>
+
+      <!-- ===== TAB: HISTORIAL ===== -->
+      <section id="tab-history" class="tab-panel space-y-4 pt-2">
+        <div class="flex gap-2 overflow-x-auto pb-1">
+          <button type="button" data-hist-filter="sessions" class="hist-filter chip active shrink-0 px-3 py-1.5 rounded-full text-xs">Fichajes</button>
+          <button type="button" data-hist-filter="weeks" class="hist-filter chip shrink-0 px-3 py-1.5 rounded-full text-xs">Por semana</button>
+          <button type="button" data-hist-filter="audit" class="hist-filter chip shrink-0 px-3 py-1.5 rounded-full text-xs">Log auditoría</button>
+        </div>
+
+        <div id="hist-sessions" class="space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-medium text-white/80">Todos los fichajes</h2>
+            <button id="btn-add-session-hist" type="button" class="text-xs text-violet-light flex items-center gap-1">
+              <i data-lucide="plus" class="w-3.5 h-3.5"></i> Manual
+            </button>
+          </div>
+          <ul id="all-sessions-list" class="space-y-2"></ul>
+          <p id="all-sessions-empty" class="text-xs text-white/40 text-center py-6">No hay fichajes registrados.</p>
+        </div>
+
+        <div id="hist-weeks" class="space-y-3 hidden">
+          <h2 class="text-sm font-medium text-white/80">Resumen semanal</h2>
+          <ul id="weeks-list" class="space-y-2"></ul>
+        </div>
+
+        <div id="hist-audit" class="space-y-3 hidden">
+          <h2 class="text-sm font-medium text-white/80">Registro auditable</h2>
+          <ul id="audit-list" class="space-y-2"></ul>
+          <p id="audit-empty" class="text-xs text-white/40 text-center py-6">El log aparece cuando hay actividad.</p>
+        </div>
+      </section>
+
+      <!-- ===== TAB: CONFIG ===== -->
+      <section id="tab-config" class="tab-panel space-y-4 pt-2">
+        <div class="glass rounded-2xl p-5 space-y-5">
+          <div>
+            <label class="block text-xs text-white/50 mb-1.5" for="cfg-goal">Meta semanal (horas)</label>
+            <input id="cfg-goal" type="number" min="0" max="168" step="0.5" inputmode="decimal"
+              class="w-full bg-void/60 border border-violet/30 rounded-xl px-4 py-3 text-lg tabular-nums focus:outline-none focus:border-violet-light" />
+          </div>
+
+          <div>
+            <p class="text-xs text-white/50 mb-2">Días laborales habituales</p>
+            <div id="cfg-days" class="grid grid-cols-7 gap-1.5">
+              <!-- filled by JS -->
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs text-white/50 mb-1.5" for="cfg-initial-bank">Saldo inicial banco de horas</label>
+            <input id="cfg-initial-bank" type="number" step="0.25" inputmode="decimal"
+              class="w-full bg-void/60 border border-violet/30 rounded-xl px-4 py-3 text-lg tabular-nums focus:outline-none focus:border-violet-light" />
+            <p class="text-[11px] text-white/35 mt-1.5">Usá esto si ya tenías horas extras acumuladas antes de la app.</p>
+          </div>
+
+          <div>
+            <label class="block text-xs text-white/50 mb-1.5" for="cfg-name">Nombre (opcional)</label>
+            <input id="cfg-name" type="text" maxlength="40" placeholder="Tu nombre"
+              class="w-full bg-void/60 border border-violet/30 rounded-xl px-4 py-3 focus:outline-none focus:border-violet-light" />
+          </div>
+
+          <button id="btn-save-config" type="button"
+            class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-violet to-violet-soft font-semibold text-sm shadow-glow">
+            Guardar configuración
+          </button>
+        </div>
+
+        <div class="glass rounded-2xl p-4 space-y-3">
+          <h2 class="text-sm font-medium text-white/80">Datos</h2>
+          <button id="btn-export" type="button" class="w-full py-3 rounded-xl border border-violet/30 text-sm text-violet-light flex items-center justify-center gap-2">
+            <i data-lucide="download" class="w-4 h-4"></i> Exportar backup JSON
+          </button>
+          <label class="w-full py-3 rounded-xl border border-violet/30 text-sm text-violet-light flex items-center justify-center gap-2 cursor-pointer">
+            <i data-lucide="upload" class="w-4 h-4"></i> Importar backup JSON
+            <input id="input-import" type="file" accept="application/json,.json" class="hidden" />
+          </label>
+          <button id="btn-settle-week" type="button" class="w-full py-3 rounded-xl border border-neon/30 text-sm text-neon flex items-center justify-center gap-2">
+            <i data-lucide="check-circle" class="w-4 h-4"></i> Cerrar semanas pendientes
+          </button>
+          <button id="btn-reset" type="button" class="w-full py-3 rounded-xl border border-red-500/30 text-sm text-red-400 flex items-center justify-center gap-2">
+            <i data-lucide="trash-2" class="w-4 h-4"></i> Borrar todos los datos
+          </button>
+        </div>
+
+        <p class="text-center text-[11px] text-white/30 pb-4">
+          Control de Horas · PWA offline · v1.0
+        </p>
+      </section>
+    </main>
+
+    <!-- BOTTOM NAV -->
+    <nav class="fixed bottom-0 left-0 right-0 z-40">
+      <div class="max-w-lg mx-auto glass safe-bottom border-t border-violet/20">
+        <div class="grid grid-cols-4 px-2 pt-2 pb-1">
+          <button type="button" data-tab="home" class="nav-item active flex flex-col items-center gap-0.5 py-1.5 text-white/45 text-[10px]">
+            <i data-lucide="home" class="w-5 h-5"></i>
+            <span>Inicio</span>
+            <span class="nav-dot w-1 h-1 rounded-full bg-violet-light"></span>
+          </button>
+          <button type="button" data-tab="bank" class="nav-item flex flex-col items-center gap-0.5 py-1.5 text-white/45 text-[10px]">
+            <i data-lucide="piggy-bank" class="w-5 h-5"></i>
+            <span>Banco</span>
+            <span class="nav-dot w-1 h-1 rounded-full bg-violet-light"></span>
+          </button>
+          <button type="button" data-tab="history" class="nav-item flex flex-col items-center gap-0.5 py-1.5 text-white/45 text-[10px]">
+            <i data-lucide="history" class="w-5 h-5"></i>
+            <span>Historial</span>
+            <span class="nav-dot w-1 h-1 rounded-full bg-violet-light"></span>
+          </button>
+          <button type="button" data-tab="config" class="nav-item flex flex-col items-center gap-0.5 py-1.5 text-white/45 text-[10px]">
+            <i data-lucide="settings" class="w-5 h-5"></i>
+            <span>Config</span>
+            <span class="nav-dot w-1 h-1 rounded-full bg-violet-light"></span>
+          </button>
+        </div>
+      </div>
+    </nav>
+
+    <!-- TOAST -->
+    <div id="toast" class="fixed left-1/2 -translate-x-1/2 bottom-24 z-50 px-4 py-2.5 rounded-2xl glass text-sm opacity-0 pointer-events-none transition-opacity duration-300 max-w-[90%]"></div>
+
+    <!-- MODAL ROOT -->
+    <div id="modal-root" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center modal-backdrop">
+      <div id="modal-panel" class="w-full max-w-lg glass rounded-t-3xl sm:rounded-3xl p-5 pb-8 max-h-[88dvh] overflow-y-auto scrollbar-thin mx-0 sm:mx-4">
+        <div class="flex items-center justify-between mb-4">
+          <h3 id="modal-title" class="text-lg font-semibold">—</h3>
+          <button id="modal-close" type="button" class="p-2 rounded-full hover:bg-white/5 text-white/60">
+            <i data-lucide="x" class="w-5 h-5"></i>
+          </button>
+        </div>
+        <div id="modal-body"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
