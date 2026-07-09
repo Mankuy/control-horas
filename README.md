@@ -1,69 +1,59 @@
 # Control de Horas — PWA offline
 
-App móvil para registrar entradas/salidas, meta semanal (default **27.5 h**, Lun–Jue) y **banco de horas extras** canjeables. 100% usable sin internet tras la primera carga.
+App de fichaje + banco de horas extras. **Una vez instalada en el celular, funciona sin internet y sin la PC de casa.**
 
-## Archivos
+## URL pública (GitHub Pages)
 
-| Archivo | Rol |
-|---------|-----|
-| `index.html` | UI + Tailwind (CDN) + Lucide |
-| `app.js` | Lógica, localStorage, auditoría |
-| `manifest.json` | Instalación PWA |
-| `sw.js` | Service Worker offline |
-| `icons/` | Iconos 192 / 512 |
+Repo: https://github.com/Mankuy/control-horas  
 
-## Cómo abrirla en 3 clics
+Cuando Pages esté activo:
 
-### Opción A — Local (más rápido)
+**https://mankuy.github.io/control-horas/**
 
-```bash
-cd control-horas-pwa
-python3 -m http.server 8788
-```
+### Activar Pages (solo una vez, en la PC)
 
-Abrí en el celular (misma Wi‑Fi): `http://IP-DE-TU-PC:8788`  
-*(Chrome necesita HTTP o HTTPS; `file://` no registra el Service Worker.)*
+1. Abrí: https://github.com/Mankuy/control-horas/settings/pages  
+2. **Source** → *GitHub Actions* (o Branch `main` / root `/`)  
+3. Guardá. Esperá 1–2 min.
 
-### Opción B — GitHub Pages (gratis)
+Si el workflow pide aprobación: Actions → Deploy Pages → Enable / Approve.
 
-1. Creá un repo (ej. `control-horas`) y subí esta carpeta.
-2. Settings → Pages → Branch `main` / root.
-3. URL: `https://TU-USUARIO.github.io/control-horas/`
+## Instalar en el celular (el paso que importa)
 
-### Opción C — Vercel / Netlify (gratis)
-
-1. Arrastrá la carpeta en [vercel.com](https://vercel.com) o [netlify.com](https://netlify.com) (drag & drop).
-2. Listo: te dan un link HTTPS.
-
-## Instalar en el celular (como app nativa)
+Hacelo **una vez con datos o Wi‑Fi**. Después no necesita red de casa ni PC.
 
 ### Android (Chrome)
 
-1. Abrí el link HTTPS (o HTTP en red local).
-2. Menú ⋮ → **Instalar app** / **Agregar a pantalla de inicio**.
-3. Abrila desde el icono (modo pantalla completa).
+1. Abrí la URL de GitHub Pages (HTTPS).  
+2. Dejá que cargue 5–10 s (cachea offline).  
+3. Menú **⋮ → Instalar app** / *Agregar a pantalla de inicio*.  
+4. Abrí **desde el icono**, no desde el navegador.
 
 ### iPhone (Safari)
 
-1. Abrí el link en Safari.
-2. Botón **Compartir** → **Agregar a pantalla de inicio**.
-3. Confirmá el nombre y tocá **Agregar**.
+1. Abrí la URL en **Safari**.  
+2. **Compartir → Agregar a pantalla de inicio**.  
+3. Abrí **desde el icono**.
 
-## Uso diario
+### Probar que es offline de verdad
 
-1. **ENTRAR A TRABAJAR** al llegar · **SALIR DEL TRABAJO** al irte.
-2. Si se corta la batería o cierra la app: al reabrir, el reloj sigue desde el timestamp de entrada.
-3. **Banco**: al cerrar semanas pasadas, el excedente sobre la meta se acredita solo.
-4. **Canjear**: restá horas libres con una nota (queda en el log).
-5. **Historial**: editá o agregá fichajes manuales si olvidó apretar el botón.
-6. **Config**: meta semanal, días laborales y saldo inicial del banco.
+1. Activá **modo avión**.  
+2. Abrí la app desde el icono.  
+3. Debe abrir y fichar normal. Los datos viven en el teléfono (`localStorage`).
 
-## Datos
+## Por qué fallaba en el trabajo
 
-Todo vive en `localStorage` del dispositivo. Exportá un backup JSON desde Config de vez en cuando.
+Usar `http://192.168.1.2:8788` solo sirve en la Wi‑Fi de casa (apunta a tu PC).  
+Además, en HTTP de red local el Service Worker a veces **no se registra**, así que no hay cache offline.
 
-## Valores por defecto
+Solución: URL **HTTPS fija** + **instalar** en pantalla de inicio.
 
-- Meta: **27.5 h/semana**
-- Días: **Lunes a Jueves**
-- Banco inicial: **0 h**
+## Backup
+
+Config → **Exportar backup JSON**. Guardalo en Drive/WhatsApp por las dudas.
+
+## Defaults
+
+- Meta: **27.5 h/semana**  
+- Días: **Lun–Jue**  
+- Banco inicial: **0 h** (editable en Config)
