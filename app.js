@@ -91,9 +91,26 @@
     return h * 3600000;
   }
 
-  function formatHours(h, digits = 1) {
-    if (!Number.isFinite(h)) return '0.0';
-    return (Math.round(h * 100) / 100).toFixed(digits);
+  function formatHours(h) {
+    if (!Number.isFinite(h)) return '0:00';
+    const sign = h < 0 ? '−' : '';
+    const totalMin = Math.round(Math.abs(h) * 60);
+    return `${sign}${Math.floor(totalMin / 60)}:${pad(totalMin % 60)}`;
+  }
+
+  /** Acepta "1:30" (h:mm) o "1.5" (decimal legacy) → horas decimales */
+  function parseHoursInput(v) {
+    const s = String(v ?? '').trim().replace(',', '.');
+    if (!s) return NaN;
+    if (s.includes(':')) {
+      const neg = s.startsWith('-') || s.startsWith('−');
+      const [hh, mm] = s.replace(/^[-−]/, '').split(':');
+      const m = Number(mm);
+      if (!/^\d*$/.test(hh) || !Number.isFinite(m) || m < 0 || m > 59) return NaN;
+      const val = (Number(hh) || 0) + m / 60;
+      return neg ? -val : val;
+    }
+    return Number(s);
   }
 
   function formatDateTime(iso) {
@@ -407,9 +424,9 @@
   function saveConfig(cfg) {
     const before = { ...state.config };
     state.config = {
-      weeklyGoalHours: Math.max(0, Number(cfg.weeklyGoalHours) || 0),
+      weeklyGoalHours: Math.max(0, parseHoursInput(cfg.weeklyGoalHours) || 0),
       workDays: Array.isArray(cfg.workDays) ? cfg.workDays.map(Number).sort() : [1, 2, 3, 4],
-      initialBankHours: Number(cfg.initialBankHours) || 0,
+      initialBankHours: parseHoursInput(cfg.initialBankHours) || 0,
       name: String(cfg.name || '').slice(0, 40)
     };
     audit('config_change', 'Actualizó configuración', { before, after: { ...state.config } });
@@ -523,8 +540,8 @@
       <p class="text-sm text-white/50 mb-4">Saldo disponible: <span class="text-violet-light font-semibold tabular-nums">${formatHours(bal)} h</span></p>
       <form id="redeem-form" class="space-y-4">
         <div>
-          <label class="block text-xs text-white/50 mb-1">Horas a canjear</label>
-          <input name="hours" type="number" min="0.25" step="0.25" max="${Math.max(bal, 0)}" required inputmode="decimal"
+          <label class="block text-xs text-white/50 mb-1">Horas a canjear (h:mm, ej. 1:30)</label>
+          <input name="hours" type="text" placeholder="1:30" pattern="[0-9]+([:.,][0-9]+)?" required inputmode="numeric"
             class="w-full bg-void/60 border border-violet/30 rounded-xl px-3 py-3 text-lg tabular-nums focus:outline-none focus:border-violet-light" />
         </div>
         <div>
@@ -540,7 +557,7 @@
     document.getElementById('redeem-form').addEventListener('submit', (e) => {
       e.preventDefault();
       const fd = new FormData(e.target);
-      if (redeemHours(fd.get('hours'), fd.get('note'))) closeModal();
+      if (redeemHours(parseHoursInput(fd.get('hours')), fd.get('note'))) closeModal();
     });
   }
 
@@ -845,8 +862,8 @@
   }
 
   function renderConfig() {
-    document.getElementById('cfg-goal').value = state.config.weeklyGoalHours;
-    document.getElementById('cfg-initial-bank').value = state.config.initialBankHours;
+    document.getElementById('cfg-goal').value = formatHours(state.config.weeklyGoalHours);
+    document.getElementById('cfg-initial-bank').value = formatHours(state.config.initialBankHours);
     document.getElementById('cfg-name').value = state.config.name || '';
 
     const days = document.getElementById('cfg-days');

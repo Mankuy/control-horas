@@ -1,5 +1,5 @@
 /* Control de Horas — offline-first (cache primero) */
-const CACHE = 'control-horas-v3';
+const CACHE = 'control-horas-v4';
 const ASSETS = [
   './',
   './index.html',
